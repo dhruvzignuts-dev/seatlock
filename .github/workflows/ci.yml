@@ -1,0 +1,38 @@
+# GitHub runs this for every push and pull request. It uses the same commands as you do on
+# your own computer, so "works here" and "works on GitHub" mean the same thing.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The workflow only needs to read the code.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Style and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: make env
+      - run: uv sync --frozen
+      - run: docker compose up --detach --wait postgres
+      - run: make lint
+      - run: make test
+
+  start:
+    name: The whole project starts from a fresh copy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: make up
+      - run: make seed
+      - run: curl --fail --silent --show-error http://localhost:8000/api/v1/events
+      - if: failure()
+        run: docker compose logs

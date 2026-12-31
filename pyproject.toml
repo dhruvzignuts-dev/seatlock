@@ -1,0 +1,55 @@
+[project]
+name = "seatlock"
+version = "0.3.0"
+description = "Event ticketing backend: reserve, pay and enter without overselling."
+readme = "README.md"
+requires-python = ">=3.13"
+
+dependencies = [
+  # API
+  "fastapi",
+  "uvicorn[standard]",
+  "pydantic[email]>=2",
+  "pydantic-settings",
+  # Database
+  "sqlalchemy>=2",
+  "alembic",
+  "psycopg[binary]>=3",
+  # Background jobs
+  "celery[redis]",
+  "packaging",  # Celery's Redis connection needs it but does not install it.
+  # Security
+  "pyjwt",
+  "argon2-cffi",
+  # Time zone names, needed because slim Docker images do not include them
+  "tzdata",
+]
+
+[dependency-groups]
+dev = ["pytest", "httpx", "ruff"]
+
+[tool.uv]
+# This is an application, not a library, so there is nothing to install as a package.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+filterwarnings = [
+  # Only affects the test client: Starlette plans to replace httpx in a later version.
+  "ignore:Using `httpx` with `starlette.testclient`",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+# E/F/W: basic errors. I: import order. B: likely bugs. UP: modern syntax.
+# SIM: simpler code. S: security checks.
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use plain `assert` and made-up passwords, which is fine in tests only.
+"tests/*" = ["S101", "S105", "S106"]

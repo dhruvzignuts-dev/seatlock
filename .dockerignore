@@ -1,0 +1,14 @@
+# Files the Docker image does not need. Keeping .env out also keeps secrets out of the image.
+.env
+.env.*
+.git
+.github
+.venv
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+.DS_Store
+tests
+docs
+*.md

@@ -1,0 +1,40 @@
+# ---- Secrets: never commit these ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# ---- Test and tool caches ----
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- Celery scheduler state ----
+celerybeat-schedule*
+
+# ---- Local data and logs ----
+*.log
+*.sqlite3
+*.dump
+
+# ---- Editors and operating systems ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# ---- Personal Claude Code settings ----
+.claude/settings.local.json
+CLAUDE.local.md

@@ -1,0 +1,100 @@
+# Starts everything SeatLock needs on your computer.
+#   docker compose up --build --detach --wait
+#
+# Ports are published on 127.0.0.1 only, so other devices on your network cannot reach them.
+
+name: seatlock
+
+# Settings shared by every container that runs our Python code.
+x-app: &app
+  build:
+    context: .
+    dockerfile: docker/api.Dockerfile
+  image: seatlock-app
+  env_file: .env
+  environment:
+    # Inside Docker, containers reach each other by service name and not "localhost".
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    REDIS_URL: redis://redis:6379/0
+    SMTP_HOST: mailpit
+    SMTP_PORT: "1025"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports: ["127.0.0.1:${POSTGRES_PORT}:5432"]
+    volumes: ["postgres_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    ports: ["127.0.0.1:6380:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Test inbox. Open http://localhost:8025 to read the emails SeatLock sends.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+
+  # Runs once, creates or updates the tables, then stops.
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/v1/health', timeout=2)"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+  # Does slow work, such as sending email, outside API requests.
+  worker:
+    <<: *app
+    command: ["celery", "--app", "app.worker", "worker", "--loglevel", "INFO", "--concurrency", "2"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      # Asks the worker to answer through Redis.
+      test: ["CMD-SHELL", "celery --app app.worker inspect ping --destination celery@$$HOSTNAME"]
+      interval: 60s
+      timeout: 20s
+      start_period: 60s
+      start_interval: 5s
+
+  # A clock that starts regular jobs. Run exactly one, or every job is started twice.
+  scheduler:
+    <<: *app
+    command: ["celery", "--app", "app.worker", "beat", "--loglevel", "INFO", "--schedule", "/tmp/celerybeat-schedule"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      # The scheduler creates this file once it is running.
+      test: ["CMD-SHELL", "ls /tmp/celerybeat-schedule*"]
+      interval: 30s
+      start_period: 60s
+      start_interval: 3s
+
+volumes:
+  postgres_data:
